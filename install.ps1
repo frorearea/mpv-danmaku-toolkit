@@ -96,6 +96,13 @@ if ($LASTEXITCODE -ne 0) {
     throw "npm install failed with exit code $LASTEXITCODE."
 }
 
+# Give this runtime a dedicated process name so broad `taskkill /IM node.exe`
+# commands from unrelated services do not terminate the danmaku API.
+$dedicatedNodeExe = Join-Path $nodeRoot "danmu-api-node.exe"
+if (-not (Test-Path -LiteralPath $dedicatedNodeExe)) {
+    Move-Item -LiteralPath $nodeExe -Destination $dedicatedNodeExe
+}
+
 $token = [guid]::NewGuid().ToString("N")
 $configRoot = Join-Path $serverRoot "config"
 New-Item -ItemType Directory -Path $configRoot -Force | Out-Null
@@ -134,7 +141,7 @@ $startScript = @'
 $ErrorActionPreference = "Stop"
 $runtimeRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $serverRoot = Join-Path $runtimeRoot "server"
-$nodePath = Get-ChildItem -LiteralPath $runtimeRoot -Filter "node.exe" -Recurse |
+$nodePath = Get-ChildItem -LiteralPath $runtimeRoot -Filter "danmu-api-node.exe" -Recurse |
     Where-Object { $_.FullName -match "node-v.*-win-x64" } |
     Select-Object -First 1 -ExpandProperty FullName
 $serverEntry = Join-Path $serverRoot "danmu_api\server.js"
@@ -160,18 +167,46 @@ Start-Process -FilePath $nodePath `
 $startScriptPath = Join-Path $InstallRoot "start-danmu-api.ps1"
 Set-Content -LiteralPath $startScriptPath -Value $startScript -Encoding utf8
 
+$watchScript = @'
+$ErrorActionPreference = "Stop"
+$createdNew = $false
+$mutex = [System.Threading.Mutex]::new(
+    $true,
+    "Local\MPVDanmakuToolkitWatchdog",
+    [ref]$createdNew
+)
+if (-not $createdNew) {
+    $mutex.Dispose()
+    exit 0
+}
+
+$startScript = Join-Path $PSScriptRoot "start-danmu-api.ps1"
+try {
+    while ($true) {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startScript
+        Start-Sleep -Seconds 15
+    }
+} finally {
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
+}
+'@
+$watchScriptPath = Join-Path $InstallRoot "watch-danmu-api.ps1"
+Set-Content -LiteralPath $watchScriptPath -Value $watchScript -Encoding utf8
+
 if (-not $NoAutostart) {
     $startupRoot = [Environment]::GetFolderPath("Startup")
     $autostartPath = Join-Path $startupRoot "MPV-Danmaku-Toolkit.vbs"
-    $escapedStartPath = $startScriptPath.Replace('"', '""')
-    $vbs = "CreateObject(`"WScript.Shell`").Run `"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"`"$escapedStartPath`"`"`", 0, False"
+    $escapedWatchPath = $watchScriptPath.Replace('"', '""')
+    $vbs = "CreateObject(`"WScript.Shell`").Run `"powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"`"$escapedWatchPath`"`"`", 0, False"
     Set-Content -LiteralPath $autostartPath -Value $vbs -Encoding ascii
 }
 
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $startScriptPath
+Start-Process powershell.exe `
+    -ArgumentList "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$watchScriptPath`"" `
+    -WindowStyle Hidden
 Write-Host ""
 Write-Host "MPV Danmaku Toolkit installed successfully."
 Write-Host "MPV config: $mpvConfig"
 Write-Host "API runtime: $InstallRoot"
 Write-Host "API endpoint: http://127.0.0.1:$port/$token"
-

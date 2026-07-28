@@ -9,11 +9,11 @@ $pluginPath = Join-Path $MpvConfigDir "scripts\uosc_danmaku"
 $optionPath = Join-Path $MpvConfigDir "script-opts\uosc_danmaku.conf"
 $autostartPath = Join-Path ([Environment]::GetFolderPath("Startup")) "MPV-Danmaku-Toolkit.vbs"
 
-$nodeExe = Get-ChildItem -LiteralPath $InstallRoot -Filter "node.exe" -Recurse -ErrorAction SilentlyContinue |
+$nodeExe = Get-ChildItem -LiteralPath $InstallRoot -Filter "danmu-api-node.exe" -Recurse -ErrorAction SilentlyContinue |
     Where-Object { $_.FullName -match "node-v.*-win-x64" } |
     Select-Object -First 1 -ExpandProperty FullName
 if ($nodeExe) {
-    Get-Process node -ErrorAction SilentlyContinue |
+    Get-Process danmu-api-node -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -eq $nodeExe } |
         Stop-Process -Force
 }
@@ -30,4 +30,3 @@ if (-not $KeepRuntime -and (Test-Path -LiteralPath $InstallRoot) -and
 }
 
 Write-Host "MPV Danmaku Toolkit uninstalled."
-
