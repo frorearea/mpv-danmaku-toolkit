@@ -1,0 +1,17 @@
+# Automatically load danmaku for local files and URLs.
+autoload_for_url=yes
+auto_load=yes
+
+# __API_SERVER__ is replaced by install.ps1.
+api_server=__API_SERVER__
+
+# Traditional Chinese to Simplified Chinese.
+chConvert=1
+
+# Smooth danmaku rendering. Disable these two lines on slower devices.
+vf_fps=yes
+fps=60/1.001
+
+fontsize=25
+opacity=0.6
+
